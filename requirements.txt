@@ -1,0 +1,11 @@
+streamlit
+numpy
+pandas
+plotly
+matplotlib
+xgboost
+shap
+reportlab
+gspread
+oauth2client
+streamlit-option-menu

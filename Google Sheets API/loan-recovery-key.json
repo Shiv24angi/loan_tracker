@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "primal-insight-474713-i8",
+  "private_key_id": "82488c376993f0834e03a84247c29652232693e4",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEuwIBADANBgkqhkiG9w0BAQEFAASCBKUwggShAgEAAoIBAQDOqncZxMLbHvSm\nSTpK19GJ7XfkciDeX8R/F2qSXpxlehjZNBsTMoTjS183nYXdioUAASxRaNBpRptI\ne8wXh6D0tSBPyEDXQ6RCTO6+KrBGbOdH9xzoCu3zrfodE0h0+r6QmEWcBOgGXIAE\n/FZ7tkHMRV4dsA3rcV5J2cyakyq90FIXe2tO/iQ33EgbwDrSYpbCq3nrIWWpCRZn\nhn5CeBGo2B/QU7LzozuT0kI5HTjjhjTk/xAfeiKLO9gw5cfApCaYqYUr8EzoC/BN\ntYewZ+XssbKdtsOY/yPf2OD7u6QqxTT6IVBbbhFZT4hWHTTdqOpDK5CDgawH2WUN\nrtp32T4jAgMBAAECgf9PJ/gdgC6FFFmjxHzu2FfkgzIun5yGoQ/OcZAAlICaXYyl\nN6isQQzifPiRlY1y9KWWDFtF6xYRSjrF/IlwNXhmjRTI8ZijahizPqIeavp8Xoh7\nniPM+jLo7BLZkcoMuRV+dXgmUOBQfl5M7YzWQsII15MgVGLeWnJ7LCrLhKqWAcSN\nVPPzlOT19PCwmHvEyv6Ab625WdWkJN7I9TdlzsZF93l6QW/Gv+UmD+zbIpQ4WuVm\n/FT7755kwfuHZ5L8SRKFg1ymrYySfTQtBCrM8K1d8IGB6uIQ4DlGv02EoGC5Im7X\n3Bfm+P5qIUHDix+e4cTK5ChX7XplMajiQY6MwKECgYEA+k664n/8GOURWQnVCh9W\nR7NpS0Bw1LjqArGoV1Auhp/rIbnZcKhi4NiOLTC1gUTPFWqtvVjqilXkk+ev1c46\nxdEmZS1eWouK5Ywr0dIIaiN62era5Ot1p1sFAZg1W2ej3GdNEaQoY0Gcx8myNMDU\nUjzdrFS6S9sHfQn4LXI23vkCgYEA012oNLJSDzLXg/le1RmuIzqoeTsuwn6fudb4\nHhTKqPg7Eg7lqoESAijSt/zdUmbyPejWgf0STWjIiM+4HNwmqx4OL5QnQCMs08Jb\nErw4vqgikgOg/onS4KfRmD0RqSVjC1nzFD3ImNtBtVaZa0j05DSe0V0iJCc8bHD2\nInV5oPsCgYBftmM34QCg9Fah2WShLkJrwGru34FFlj/FL/HTEVH5IIVkrBA9R+Yn\nXCdhmFKPT6Rv6A7vbGSi6R0ygVF3TBilM8iev65oqRs/k03eOZYGH/MGCQwSpQak\nK+XKKk2c2hCKYuXRbRgUfC5bJwEBswp9N9D76JokD2jZo0pG9nmM4QKBgD9AW8HJ\nSz05Hb1ktrhWwwHP3/LHfyq88dePORjnZ+5Auoyg4KGxlk4HIWflx+WM4RkdwHON\n5Bg+LySh5JreVsQGboBWeZh77kJAeziUEvcbIZ1IcLk7TVvlXJeOTuarRYR0GoYI\nJyt3EabOj4LHhmF0TcKheEIRa8eX1lBhj1BZAoGBAKFv6e7tR2OhTZvUbSnuEI0p\nqR5FqtNVZmAnVaEeVVxftC5xeP/LooHwdb/+DE1SUvLrV3vT8/6eTnEeu7h/AYwW\nbFb5mhkZ1lcDV2sF+RQZZNSDBf8u9khT4gWeY0EgIbqxzQxaomfDGiZKUZb6XMw9\neruJ5WrXwoN5dtB1ZOIO\n-----END PRIVATE KEY-----\n",
+  "client_email": "loan-bot@primal-insight-474713-i8.iam.gserviceaccount.com",
+  "client_id": "117681991087891602815",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/loan-bot%40primal-insight-474713-i8.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
