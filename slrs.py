@@ -9,6 +9,7 @@ def generate_borrower_id(loan_type, first_name, last_name):
     timestamp = str(int(time.time()))
     random_hex = ''.join(random.choices(string.hexdigits.upper(), k=4))
     return f"{loan_code}-{initials}-{timestamp}-{random_hex}"
+
 import streamlit as st
 # Import required modules
 import math
@@ -35,10 +36,12 @@ try:
 
     with open("PKL Files/features.pkl", "rb") as f:
         features_list = pickle.load(f)
-except FileNotFoundError:
-    st.error("Model or features file not found. Please ensure 'xgb_tuned.pkl' and 'features.pkl' are in the 'PKL Files' directory.")
+# --- EDITED: Added more robust error handling for file loading ---
+except (FileNotFoundError, pickle.UnpicklingError, EOFError) as e:
+    st.error(f"Error loading model files: {e}. Please ensure 'xgb_tuned.pkl' and 'features.pkl' are in the 'PKL Files' directory and are valid.")
     model = None
     features_list = []
+# --- END EDIT ---
 
 # -------------------------------
 # Utility Functions
@@ -341,7 +344,7 @@ elif page == "Smart Risk Predictor":
     if model is None:
         st.error("Cannot run the predictor. Model files were not loaded successfully.")
         st.stop()
-        
+
     with st.container():
         st.markdown(
         """
@@ -474,6 +477,8 @@ elif page == "Smart Risk Predictor":
 
         loan_type_options = ["Select Loan Type", "Personal", "Auto", "Business", "Home"]
         loan_type = st.selectbox("Select Loan Type", loan_type_options, index=0, key="loan_type_select")
+        
+        # --- EDITED: Moved logic inside the 'else' block to ensure it only runs when a valid type is selected ---
         if loan_type == "Select Loan Type":
             st.info("Please select a loan type to see typical terms.")
             default_interest, default_tenure = None, None
@@ -482,6 +487,7 @@ elif page == "Smart Risk Predictor":
             default_interest, default_tenure = get_default_loan_terms(loan_type)
             st.markdown(f"💡 **Typical Terms for a {loan_type} Loan**: `{default_interest}% interest` for `{default_tenure} months`")
             custom_scheme = st.checkbox("Loan applied during a special scheme or offer?")
+        # --- END EDIT ---
 
         # Use columns for balanced alignment
         col1, col2 = st.columns(2, gap="large")
@@ -499,11 +505,24 @@ elif page == "Smart Risk Predictor":
             )
             age = st.number_input(
                 "Age",
-                min_value=18, max_value=100,
-                value=None,
+                min_value=0, # Allow entering below 18 for validation message
+                max_value=100,
+                value=None, # Clear default to ensure validation works
                 placeholder="e.g. 35",
-                help="Enter the borrower's age (18-100)."
+                step=1, # Ensure integer input
+                help="Enter the borrower's age (Must be 18 or above)."
             )
+            
+            # --- Age Validation Check ---
+            MINIMUM_LOAN_AGE = 18
+            age_is_valid = True # Assume valid initially
+            if age is not None: # Check only if age is entered
+                if age < MINIMUM_LOAN_AGE:
+                    st.warning(f"⚠️ Applicant must be at least {MINIMUM_LOAN_AGE} years old to apply.")
+                    age_is_valid = False # Mark as invalid
+                else:
+                    st.success(f"✅ Age {age} meets the minimum requirement.") # Optional success message
+            
             monthly_income = st.number_input(
                 "Monthly Income (₹)",
                 min_value=0.0,
@@ -565,12 +584,11 @@ elif page == "Smart Risk Predictor":
                     placeholder=f"{interest_rate}",
                     help="Default interest rate for selected loan type."
                 )
-                # FIX: Change the fallback value from 0 to 1 to meet min_value=1 constraint
                 st.number_input(
                     "Loan Tenure (Months)",
                     min_value=1,
                     max_value=360,
-                    value=loan_tenure if loan_tenure is not None else 1, # Corrected line
+                    value=loan_tenure if loan_tenure is not None else 1,
                     disabled=True,
                     placeholder=f"{loan_tenure}",
                     help="Default tenure for selected loan type."
@@ -617,8 +635,20 @@ elif page == "Smart Risk Predictor":
                 placeholder="e.g. 1",
                 help="Auto-filled based on Days Past Due (DPD)."
             )
+        
+        # --- Logical validation checks here, outside the button press ---
+        logical_inputs_valid = True # Assume valid initially
+        
+        if loan_amount is not None and outstanding_loan is not None:
+            if outstanding_loan > loan_amount:
+                st.warning("⚠️ Outstanding loan amount cannot be greater than the original loan amount.")
+                logical_inputs_valid = False
 
-
+        if missed_payments is not None and loan_tenure is not None:
+            if missed_payments > loan_tenure:
+                st.warning("⚠️ Number of missed payments cannot exceed the total loan tenure (in months).")
+                logical_inputs_valid = False
+        
         monthly_emi = calculate_emi(loan_amount, interest_rate, loan_tenure)
         if monthly_emi is not None:
             st.markdown(f"<div style='color:#FFFBDE; font-size:1.15em; margin-top:1em;'><b>Auto Calculated EMI:</b> ₹{monthly_emi:,.2f}</div>", unsafe_allow_html=True)
@@ -651,223 +681,237 @@ elif page == "Smart Risk Predictor":
             st.markdown('</div>', unsafe_allow_html=True)
 
         if predict_clicked:
-            # --- Check for Missing Inputs ---
-            any_required_field_missing = (
-                is_missing(first_name) or
-                is_missing(last_name) or
-                is_missing(age) or
-                is_missing(monthly_income) or
-                is_missing(num_dependents) or
-                is_missing(loan_amount) or
-                is_missing(loan_tenure) or
-                is_missing(interest_rate) or
-                is_missing(outstanding_loan) or
-                is_missing(missed_payments) or
-                is_missing(collateral_value)
-            )
+            # --- EDITED: Added check for loan_type FIRST ---
+            if loan_type == "Select Loan Type":
+                st.error("Please select a valid Loan Type from the dropdown.")
+            
+            elif not age_is_valid:
+                 st.error(f"Cannot predict. Applicant must be at least {MINIMUM_LOAN_AGE} years old.")
+            
+            elif not logical_inputs_valid:
+                 st.error("Cannot predict. Please correct the logical errors noted above (e.g., outstanding amount, missed payments).")
+            # --- END EDIT ---
+            
+            else: # Proceed only if all checks pass
 
-            # --- Additional Critical Calculated Value Checks ---
-            if (
-                any_required_field_missing or
-                is_invalid(emi_to_income) or
-                is_invalid(collateral_coverage) or
-                is_invalid(default_severity)
-            ):
-                st.error("Please fill all the required fields and ensure a valid Loan Type is selected before predicting.")
-                # raise ValueError("Missing required fields or invalid EMI/coverage calculations.")
+                # --- Check for Other Missing Inputs ---
+                any_required_field_missing = (
+                    is_missing(first_name) or
+                    is_missing(last_name) or
+                    is_missing(age) or
+                    is_missing(monthly_income) or
+                    is_missing(num_dependents) or
+                    is_missing(loan_amount) or
+                    is_missing(loan_tenure) or
+                    is_missing(interest_rate) or
+                    is_missing(outstanding_loan) or
+                    is_missing(missed_payments) or
+                    is_missing(collateral_value)
+                )
 
-            # --- Edge case: Income is 0 (causes EMI/Income calc error) ---
-            elif monthly_income == 0:
-                st.error("Monthly income cannot be zero for EMI ratio calculation.")
-                # raise ValueError("Invalid input: Monthly income cannot be zero.")
+                # --- Additional Critical Calculated Value Checks ---
+                # This check is now more specific, as we've already handled the most common errors
+                if (
+                    any_required_field_missing or
+                    is_invalid(emi_to_income) or
+                    is_invalid(collateral_coverage) or
+                    is_invalid(default_severity)
+                ):
+                    st.error("Please fill all the required fields before predicting.")
+                    # raise ValueError("Missing required fields or invalid EMI/coverage calculations.")
 
-            else:
-                input_features = np.array([[age, monthly_income, num_dependents, loan_tenure, interest_rate,
-                                             outstanding_loan, collection_attempts,
-                                             emi_to_income, collateral_coverage, default_severity]])
+                # --- Edge case: Income is 0 (causes EMI/Income calc error) ---
+                elif monthly_income == 0:
+                    st.error("Monthly income cannot be zero for EMI ratio calculation.")
+                    # raise ValueError("Invalid input: Monthly income cannot be zero.")
 
-                risk_score = model.predict_proba(input_features)[0][1]
-                strategy, risk_category = assign_recovery_strategy(risk_score, days_past_due)
+                else: # --- All checks passed, proceed with prediction ---
+                    input_features = np.array([[age, monthly_income, num_dependents, loan_tenure, interest_rate,
+                                                outstanding_loan, collection_attempts,
+                                                emi_to_income, collateral_coverage, default_severity]])
 
-                st.session_state['borrower_details'] = {
-                    'first_name': first_name,
-                    'last_name': last_name,
-                    'gender': gender,
-                    'age': age,
-                    'monthly_income': monthly_income,
-                    'num_dependents': num_dependents,
-                    'loan_amount': loan_amount,
-                    'loan_tenure': loan_tenure,
-                    'interest_rate': interest_rate,
-                    'outstanding_loan': outstanding_loan,
-                    'collection_attempts': collection_attempts,
-                    'missed_payments': missed_payments,
-                    'days_past_due': days_past_due,
-                    'collateral_value': collateral_value,
-                    'monthly_emi': monthly_emi,
-                    'emi_to_income': emi_to_income,
-                    'collateral_coverage': collateral_coverage,
-                    'default_severity': default_severity,
-                    'risk_score': risk_score,
-                    'risk_category': risk_category,
-                    'strategy': strategy
-                }
+                    risk_score = model.predict_proba(input_features)[0][1]
+                    strategy, risk_category = assign_recovery_strategy(risk_score, days_past_due)
 
-                st.markdown("<hr style='border-color:#f5d300; margin: 3em 0 1.2em 0;'>", unsafe_allow_html=True)
-                st.subheader("Borrower Prediction Results", divider="rainbow")
+                    st.session_state['borrower_details'] = {
+                        'first_name': first_name,
+                        'last_name': last_name,
+                        'gender': gender,
+                        'age': age,
+                        'monthly_income': monthly_income,
+                        'num_dependents': num_dependents,
+                        'loan_amount': loan_amount,
+                        'loan_tenure': loan_tenure,
+                        'interest_rate': interest_rate,
+                        'outstanding_loan': outstanding_loan,
+                        'collection_attempts': collection_attempts,
+                        'missed_payments': missed_payments,
+                        'days_past_due': days_past_due,
+                        'collateral_value': collateral_value,
+                        'monthly_emi': monthly_emi,
+                        'emi_to_income': emi_to_income,
+                        'collateral_coverage': collateral_coverage,
+                        'default_severity': default_severity,
+                        'risk_score': risk_score,
+                        'risk_category': risk_category,
+                        'strategy': strategy
+                    }
 
-                # Assign color based on new thresholds: >0.75 red, 0.25-0.75 yellow, <0.25 green
-                if risk_score > 0.75:
-                    risk_color = '#d32f2f'  # red
-                    strat_color = '#d32f2f'
-                elif 0.25 <= risk_score <= 0.75:
-                    risk_color = '#D49B54'  # yellow
-                    strat_color = '#D49B54'
-                else:
-                    risk_color = '#388e3c'  # green
-                    strat_color = '#388e3c'
+                    st.markdown("<hr style='border-color:#f5d300; margin: 3em 0 1.2em 0;'>", unsafe_allow_html=True)
+                    st.subheader("Borrower Prediction Results", divider="rainbow")
 
-                c1, c2 = st.columns(2)
-                card_style = """
-                    display: flex;
-                    flex-direction: column;
-                    justify-content: center;
-                    align-items: flex-start;
-                    background: rgba(245, 240, 230, 0.97);
-                    padding: 24px 24px 18px 24px;
-                    border-radius: 16px;
-                    border: 2px solid #0B1D51;
-                    min-height: 270px;
-                    height: 100%;
-                    box-sizing: border-box;
-                    box-shadow: 0 2px 16px rgba(11,29,81,0.10);
-                """
-                with c1:
-                    st.markdown(f"""
-                        <div style='{card_style}'>
-                            <h3 style='margin-bottom:0.5em;color:#0B1D51;font-weight:700;text-align:left;'>{first_name} {last_name}</h3>
-                            <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Age:</b> {age} &nbsp; <b>Gender:</b> {gender}</p>
-                            <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Loan Amount:</b> ₹{loan_amount:,.0f}</p>
-                            <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Monthly EMI:</b> ₹{monthly_emi:,.0f}</p>
-                            <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Outstanding Loan:</b> ₹{outstanding_loan:,.0f}</p>
-                        </div>
-                    """, unsafe_allow_html=True)
-                with c2:
-                    st.markdown(f"""
-                        <div style='{card_style} border: 2px solid {risk_color};'>
-                            <div style='margin-bottom:0.25em;'>
-                                <span style='display:block;color:{risk_color};font-size:1.1em;font-weight:600;'><b style='color:#0B1D51;'>Predicted Risk Score</b></span>
-                                <span style='display:block;font-size:1.7em;font-weight:bold;color:{risk_color};margin-top:0.05em;margin-bottom:0.15em;text-align:left;'>{risk_score:.2%}</span>
-                            </div>
-                            <div style='margin-bottom:0.25em;'>
-                                <span style='display:block;font-size:1.1em;'><b style='color:#0B1D51;'>Risk Category:</b> <b style='color:{risk_color}'>{risk_category}</b></span>
-                            </div>
-                            <div style='margin-bottom:0.15em;'>
-                                <span style='display:block;color:{strat_color};font-size:1.1em;font-weight:600;'><b style='color:#0B1D51;'>Strategy</b></span>
-                                <span style='display:block;margin-top:0.05em;color:{strat_color};text-align:left;font-size:1em;'>{strategy}</span>
-                            </div>
-                        </div>
-                    """, unsafe_allow_html=True)
-
-                st.markdown("<br>", unsafe_allow_html=True)
-                risk_pct = risk_score * 100  # Recalculate for warning logic
-                if 80 <= risk_pct < 85:
-                    st.warning("Borrower could likely enter the **Critical Zone** if any more payments are missed or compliance fails. Immediate attention recommended.")
-
-                st.markdown("<div style='color:#FFFBDE; font-size:1.08em; margin-top:1.5em;'><b>Check insights and visualizations for this borrower by choosing the Recovery Insights page.</b></div>", unsafe_allow_html=True)
-
-                # --- PDF Download Section ---
-
-                import re
-                def remove_emoji(text):
-                    # Remove most emoji and non-ASCII symbols
-                    return re.sub(r'[^\x00-\x7F]+', '', str(text))
-
-                def generate_pdf(details):
-                    buffer = BytesIO()
-                    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
-                    styles = getSampleStyleSheet()
-                    elements = []
-                    # Unique Borrower ID using new function
-                    borrower_id = generate_borrower_id(
-                        str(details.get('loan_type', 'GEN')),
-                        str(details.get('first_name', 'X')),
-                        str(details.get('last_name', 'X'))
-                    )
-                    # Clean risk_category and strategy for PDF
-                    risk_category_clean = remove_emoji(details['risk_category'])
-                    strategy_clean = remove_emoji(details['strategy'])
-
-                    # Color coding logic based on risk_score (same as app)
-                    risk_score = details['risk_score']
+                    # Assign color based on new thresholds: >0.75 red, 0.25-0.75 yellow, <0.25 green
                     if risk_score > 0.75:
                         risk_color = '#d32f2f'  # red
+                        strat_color = '#d32f2f'
                     elif 0.25 <= risk_score <= 0.75:
                         risk_color = '#D49B54'  # yellow
+                        strat_color = '#D49B54'
                     else:
                         risk_color = '#388e3c'  # green
+                        strat_color = '#388e3c'
 
-                    # Title
-                    elements.append(Paragraph("<b>Smart Loan Recovery System - Borrower Risk Report</b>", styles['Title']))
-                    elements.append(Spacer(1, 18))
-                    elements.append(Paragraph(f"<b>Borrower ID:</b> {borrower_id}", styles['Normal']))
-                    elements.append(Spacer(1, 8))
-                    # Borrower Details Table (replace ₹ with INR for PDF compatibility)
-                    table_data = [
-                        ["Full Name", f"{details['first_name']} {details['last_name']}", "Age", details['age']],
-                        ["Gender", details['gender'], "Loan Type", details.get('loan_type', '—')],
-                        ["Scheme/Offer Applied?", 'Yes' if details.get('custom_scheme', False) else 'No', "Monthly Income (INR)", f"INR {details['monthly_income']:,}"],
-                        ["Loan Amount (INR)", f"INR {details['loan_amount']:,}", "Outstanding Loan (INR)", f"INR {details['outstanding_loan']:,}"],
-                        ["Loan Tenure (months)", details['loan_tenure'], "Interest Rate (%)", details['interest_rate']],
-                        ["Collateral Value (INR)", f"INR {details['collateral_value']:,}", "Missed Payments", details['missed_payments']],
-                        ["Days Past Due", details['days_past_due'], "Collection Attempts", details['collection_attempts']],
-                        ["Monthly EMI (INR)", f"INR {details['monthly_emi']:,}", "EMI to Income Ratio", f"{details['emi_to_income']*100:.2f}%"],
-                        ["Collateral Coverage", f"{details['collateral_coverage']*100:.2f}%", "Default Severity", details['default_severity']],
-                    ]
-                    t = Table(table_data, colWidths=[120, 120, 120, 120])
-                    t.setStyle(TableStyle([
-                        ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
-                        ('TEXTCOLOR', (0,0), (-1,-1), colors.black),
-                        ('FONTNAME', (0,0), (-1,-1), 'Helvetica'),
-                        ('FONTSIZE', (0,0), (-1,-1), 9),
-                        ('BOTTOMPADDING', (0,0), (-1,-1), 6),
-                        ('BACKGROUND', (0,0), (-1,0), colors.whitesmoke),
-                        ('GRID', (0,0), (-1,-1), 0.5, colors.grey),
-                    ]))
-                    elements.append(t)
-                    elements.append(Spacer(1, 16))
-                    # Risk & Strategy (color coded)
-                    elements.append(Paragraph(f"<b>Predicted Risk Score:</b> <font color='{risk_color}'>{details['risk_score']*100:.2f}%</font>", styles['Normal']))
-                    elements.append(Paragraph(f"<b>Risk Category:</b> <font color='{risk_color}'>{risk_category_clean}</font>", styles['Normal']))
-                    elements.append(Spacer(1, 8))
-                    elements.append(Paragraph(f"<b>Recommended Strategy:</b>", styles['Normal']))
-                    elements.append(Paragraph(f"<font color='{risk_color}'>{strategy_clean}</font>", styles['BodyText']))
-                    elements.append(Spacer(1, 12))
-                    # Footer
-                    elements.append(Paragraph("<font size=8 color=grey>Generated by Smart Loan Recovery System | {}</font>".format(borrower_id), styles['Normal']))
-                    doc.build(elements)
-                    pdf = buffer.getvalue()
-                    buffer.close()
-                    return pdf, borrower_id
+                    c1, c2 = st.columns(2)
+                    card_style = """
+                        display: flex;
+                        flex-direction: column;
+                        justify-content: center;
+                        align-items: flex-start;
+                        background: rgba(245, 240, 230, 0.97);
+                        padding: 24px 24px 18px 24px;
+                        border-radius: 16px;
+                        border: 2px solid #0B1D51;
+                        min-height: 270px;
+                        height: 100%;
+                        box-sizing: border-box;
+                        box-shadow: 0 2px 16px rgba(11,29,81,0.10);
+                    """
+                    with c1:
+                        st.markdown(f"""
+                            <div style='{card_style}'>
+                                <h3 style='margin-bottom:0.5em;color:#0B1D51;font-weight:700;text-align:left;'>{first_name} {last_name}</h3>
+                                <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Age:</b> {age} &nbsp; <b>Gender:</b> {gender}</p>
+                                <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Loan Amount:</b> ₹{loan_amount:,.0f}</p>
+                                <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Monthly EMI:</b> ₹{monthly_emi:,.0f}</p>
+                                <p style='margin-bottom:0.5em;color:#0B1D51;font-size:1.1em;'><b>Outstanding Loan:</b> ₹{outstanding_loan:,.0f}</p>
+                            </div>
+                        """, unsafe_allow_html=True)
+                    with c2:
+                        st.markdown(f"""
+                            <div style='{card_style} border: 2px solid {risk_color};'>
+                                <div style='margin-bottom:0.25em;'>
+                                    <span style='display:block;color:{risk_color};font-size:1.1em;font-weight:600;'><b style='color:#0B1D51;'>Predicted Risk Score</b></span>
+                                    <span style='display:block;font-size:1.7em;font-weight:bold;color:{risk_color};margin-top:0.05em;margin-bottom:0.15em;text-align:left;'>{risk_score:.2%}</span>
+                                </div>
+                                <div style='margin-bottom:0.25em;'>
+                                    <span style='display:block;font-size:1.1em;'><b style='color:#0B1D51;'>Risk Category:</b> <b style='color:{risk_color}'>{risk_category}</b></span>
+                                </div>
+                                <div style='margin-bottom:0.15em;'>
+                                    <span style='display:block;color:{strat_color};font-size:1.1em;font-weight:600;'><b style='color:#0B1D51;'>Strategy</b></span>
+                                    <span style='display:block;margin-top:0.05em;color:{strat_color};text-align:left;font-size:1em;'>{strategy}</span>
+                                </div>
+                            </div>
+                        """, unsafe_allow_html=True)
 
-                # Download info line and button
-                full_name = f"{first_name} {last_name}".strip()
-                st.info(f"Download {full_name}'s PDF report.")
-                pdf_bytes, borrower_id = generate_pdf({
-                    **st.session_state['borrower_details'],
-                    'loan_type': st.session_state.get('loan_type_select', '—'),
-                    'custom_scheme': custom_scheme # Use the current value of the checkbox
-                })
-                st.download_button(
-                    label="Download Borrower PDF Report",
-                    data=pdf_bytes,
-                    file_name=f"borrower_report_{borrower_id}.pdf",
-                    mime="application/pdf",
-                    help="Download a professional PDF report for this borrower."
-                )
-    # -------------------------------
-    # RECOVERY INSIGHTS
-    # -------------------------------
+                    st.markdown("<br>", unsafe_allow_html=True)
+                    risk_pct = risk_score * 100  # Recalculate for warning logic
+                    if 80 <= risk_pct < 85:
+                        st.warning("Borrower could likely enter the **Critical Zone** if any more payments are missed or compliance fails. Immediate attention recommended.")
+
+                    st.markdown("<div style='color:#FFFBDE; font-size:1.08em; margin-top:1.5em;'><b>Check insights and visualizations for this borrower by choosing the Recovery Insights page.</b></div>", unsafe_allow_html=True)
+
+                    # --- PDF Download Section ---
+
+                    import re
+                    def remove_emoji(text):
+                        # Remove most emoji and non-ASCII symbols
+                        return re.sub(r'[^\x00-\x7F]+', '', str(text))
+
+                    def generate_pdf(details):
+                        buffer = BytesIO()
+                        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
+                        styles = getSampleStyleSheet()
+                        elements = []
+                        # Unique Borrower ID using new function
+                        borrower_id = generate_borrower_id(
+                            str(details.get('loan_type', 'GEN')),
+                            str(details.get('first_name', 'X')),
+                            str(details.get('last_name', 'X'))
+                        )
+                        # Clean risk_category and strategy for PDF
+                        risk_category_clean = remove_emoji(details['risk_category'])
+                        strategy_clean = remove_emoji(details['strategy'])
+
+                        # Color coding logic based on risk_score (same as app)
+                        risk_score = details['risk_score']
+                        if risk_score > 0.75:
+                            risk_color = '#d32f2f'  # red
+                        elif 0.25 <= risk_score <= 0.75:
+                            risk_color = '#D49B54'  # yellow
+                        else:
+                            risk_color = '#388e3c'  # green
+
+                        # Title
+                        elements.append(Paragraph("<b>Smart Loan Recovery System - Borrower Risk Report</b>", styles['Title']))
+                        elements.append(Spacer(1, 18))
+                        elements.append(Paragraph(f"<b>Borrower ID:</b> {borrower_id}", styles['Normal']))
+                        elements.append(Spacer(1, 8))
+                        # Borrower Details Table (replace ₹ with INR for PDF compatibility)
+                        table_data = [
+                            ["Full Name", f"{details['first_name']} {details['last_name']}", "Age", details['age']],
+                            ["Gender", details['gender'], "Loan Type", details.get('loan_type', '—')],
+                            ["Scheme/Offer Applied?", 'Yes' if details.get('custom_scheme', False) else 'No', "Monthly Income (INR)", f"INR {details['monthly_income']:,}"],
+                            ["Loan Amount (INR)", f"INR {details['loan_amount']:,}", "Outstanding Loan (INR)", f"INR {details['outstanding_loan']:,}"],
+                            ["Loan Tenure (months)", details['loan_tenure'], "Interest Rate (%)", details['interest_rate']],
+                            ["Collateral Value (INR)", f"INR {details['collateral_value']:,}", "Missed Payments", details['missed_payments']],
+                            ["Days Past Due", details['days_past_due'], "Collection Attempts", details['collection_attempts']],
+                            ["Monthly EMI (INR)", f"INR {details['monthly_emi']:,}", "EMI to Income Ratio", f"{details['emi_to_income']*100:.2f}%"],
+                            ["Collateral Coverage", f"{details['collateral_coverage']*100:.2f}%", "Default Severity", details['default_severity']],
+                        ]
+                        t = Table(table_data, colWidths=[120, 120, 120, 120])
+                        t.setStyle(TableStyle([
+                            ('BACKGROUND', (0,0), (-1,0), colors.lightgrey),
+                            ('TEXTCOLOR', (0,0), (-1,-1), colors.black),
+                            ('FONTNAME', (0,0), (-1,-1), 'Helvetica'),
+                            ('FONTSIZE', (0,0), (-1,-1), 9),
+                            ('BOTTOMPADDING', (0,0), (-1,-1), 6),
+                            ('BACKGROUND', (0,0), (-1,0), colors.whitesmoke),
+                            ('GRID', (0,0), (-1,-1), 0.5, colors.grey),
+                        ]))
+                        elements.append(t)
+                        elements.append(Spacer(1, 16))
+                        # Risk & Strategy (color coded)
+                        elements.append(Paragraph(f"<b>Predicted Risk Score:</b> <font color='{risk_color}'>{details['risk_score']*100:.2f}%</font>", styles['Normal']))
+                        elements.append(Paragraph(f"<b>Risk Category:</b> <font color='{risk_color}'>{risk_category_clean}</font>", styles['Normal']))
+                        elements.append(Spacer(1, 8))
+                        elements.append(Paragraph(f"<b>Recommended Strategy:</b>", styles['Normal']))
+                        elements.append(Paragraph(f"<font color='{risk_color}'>{strategy_clean}</font>", styles['BodyText']))
+                        elements.append(Spacer(1, 12))
+                        # Footer
+                        elements.append(Paragraph("<font size=8 color=grey>Generated by Smart Loan Recovery System | {}</font>".format(borrower_id), styles['Normal']))
+                        doc.build(elements)
+                        pdf = buffer.getvalue()
+                        buffer.close()
+                        return pdf, borrower_id
+
+                    # Download info line and button
+                    full_name = f"{first_name} {last_name}".strip()
+                    st.info(f"Download {full_name}'s PDF report.")
+                    pdf_bytes, borrower_id = generate_pdf({
+                        **st.session_state['borrower_details'],
+                        'loan_type': st.session_state.get('loan_type_select', '—'),
+                        'custom_scheme': custom_scheme # Use the current value of the checkbox
+                    })
+                    st.download_button(
+                        label="Download Borrower PDF Report",
+                        data=pdf_bytes,
+                        file_name=f"borrower_report_{borrower_id}.pdf",
+                        mime="application/pdf",
+                        help="Download a professional PDF report for this borrower."
+                    )
+# -------------------------------
+# RECOVERY INSIGHTS
+# -------------------------------
 
 elif page == "Recovery Insights":
     # Set risk color for border based on risk score logic
@@ -1123,7 +1167,7 @@ elif page == "Recovery Insights":
             insights.append("Collateral value is less than the outstanding loan amount, increasing risk of loss in case of default.")
         elif details['collateral_coverage'] >= 1:
             insights.append("Collateral coverage is strong, minimizing potential losses if the loan enters deep default.")
-    
+
     # 4. Default Severity
     if details['default_severity'] > 100:
         insights.append(f"Default severity is high ({details['default_severity']}), accelerating the need for aggressive recovery action.")
@@ -1134,13 +1178,13 @@ elif page == "Recovery Insights":
         # Get absolute SHAP values and sort by impact
         shap_impact = np.abs(shap_values[0])
         top_idx = np.argsort(shap_impact)[::-1][:3]  # Top 3 features
-        
+
         st.markdown("<p style='color:#fff;font-weight:900;margin-top:0.5em;'>Key Risk Drivers (From SHAP Analysis):</p>", unsafe_allow_html=True)
-        
+
         for idx in top_idx:
             fname = shap_input.columns[idx]
             impact = shap_values[0][idx]
-            
+
             # Plain language mapping for each feature
             if fname == 'EMI to Income':
                 desc = "The high EMI to Income ratio is significantly increasing the predicted risk score."
@@ -1306,7 +1350,7 @@ if 'page' in globals() and page == "Contact Us":
         ], help="Select the subject of your inquiry.")
         message = st.text_area("Message*", placeholder="Type your message here...", height=120, help="Type your message or inquiry in detail.")
         consent = st.checkbox("I agree to be contacted regarding my inquiry. *Required*",
-                              help="You must agree to be contacted to submit this form.")
+                                help="You must agree to be contacted to submit this form.")
         st.caption("<span style='color:#ffe600;font-size:1.05em;'>We respect your privacy. Your information will not be shared with third parties.</span>", unsafe_allow_html=True)
         st.markdown('</div>', unsafe_allow_html=True)
         submitted = st.form_submit_button("➤Send Message")
@@ -1367,3 +1411,4 @@ if 'page' in globals() and page == "Contact Us":
                     st.success("✔ Message processed! (Note: External data submission is disabled in this environment.)")
                     # Log data locally for demonstration if gspread is not available
                     # st.code(f"Simulated Submission:\nName: {fullname}\nEmail: {email}\nSubject: {subject}", language="text")
+
