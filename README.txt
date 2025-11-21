@@ -53,5 +53,3 @@ Contact & Support
 - Contact form messages are saved to Google Sheets for follow-up
 - All required fields and consent are validated
 
-Author: Hoshang Sheth
-For questions, support, or demo requests, use the Contact Us page in the app.
